@@ -1,0 +1,340 @@
+// Oniya Agent Studio — Wires @nio-labs/web-sdk (Mink S / Mink 1.5B) + OniyaStream + OniyaSpec
+// Falls back cleanly to Demo Mode when no local model is downloaded yet.
+
+const DEMO_SPEC = {
+  type: "card",
+  title: "Edge Cluster Status",
+  desc: "Rendered via OniyaSpec JSON-to-UI (zero raw innerHTML).",
+  children: [
+    {
+      type: "grid",
+      cols: 2,
+      gap: 2,
+      children: [
+        { type: "stat", label: "Active RAM", value: "624 MB", badge: "Mink S", variant: "success" },
+        { type: "stat", label: "UI CSS", value: "9.9 KB", badge: "gzipped", variant: "accent" },
+      ],
+    },
+    { type: "alert", variant: "success", text: "All local checks passed via Oniya MCP." },
+    { type: "button", variant: "primary", size: "sm", text: "Ping Local Node", toast: "Pong! 100% offline." },
+  ],
+};
+
+const $ = (id) => document.getElementById(id);
+const chatLog = $("chat-log");
+const modelSelect = $("model-select");
+const backendSelect = $("backend-select");
+const presetSelect = $("preset-select");
+const modelStatus = $("model-status");
+const backendBadge = $("backend-badge");
+const pullBtn = $("pull-btn");
+const resetModelBtn = $("reset-model-btn");
+const dlBanner = $("download-banner");
+const dlLabel = $("download-label");
+const dlPct = $("download-pct");
+const dlBar = $("download-bar");
+const specPreview = $("spec-preview");
+const specJson = $("spec-json");
+const memoryList = $("memory-list");
+
+let engine = null;
+let enginePref = null;
+let loadedTier = null;
+let currentTier = "mink-s";
+let localMemories = [];
+
+function showSpec(spec) {
+  specJson.textContent = JSON.stringify(spec, null, 2);
+  window.OniyaSpec?.render(spec, specPreview);
+}
+
+function appendUserMsg(text) {
+  const art = document.createElement("article");
+  art.className = "on-msg";
+  art.dataset.role = "user";
+  art.innerHTML = `<span class="on-msg-role">You</span><div class="on-msg-body"></div>`;
+  art.querySelector(".on-msg-body").textContent = text;
+  chatLog.appendChild(art);
+  chatLog.scrollTop = chatLog.scrollHeight;
+}
+
+function renderMemories() {
+  if (!localMemories.length) {
+    memoryList.innerHTML = `<div class="on-empty on-text-xs">No taught facts yet.</div>`;
+    return;
+  }
+  memoryList.innerHTML = "";
+  localMemories.forEach((m) => {
+    const row = document.createElement("div");
+    row.className = "on-card on-p-2 on-stack on-gap-1";
+    row.innerHTML = `<strong class="on-text-xs"></strong><span class="on-text-xs on-muted"></span>`;
+    row.querySelector("strong").textContent = m.trigger;
+    row.querySelector("span").textContent = m.fact;
+    memoryList.appendChild(row);
+  });
+}
+
+async function ensureEngine(forcePref) {
+  const pref = forcePref || backendSelect.value || "gpu";
+  if (engine && enginePref === pref) return engine;
+  if (engine) {
+    try { await engine.unload?.(); } catch {}
+    loadedTier = null;
+  }
+  const sdk = await import("@nio-labs/web-sdk");
+  const isLocal = ["localhost", "127.0.0.1"].includes(location.hostname);
+  const wasmBase = isLocal
+    ? "/wasm"
+    : "https://cdn.jsdelivr.net/npm/@wllama/wllama@2.3.5/esm";
+  const webGpuRunner = sdk.NioWebGpuRunner ? new sdk.NioWebGpuRunner() : undefined;
+  engine = new sdk.NioWebEngine({
+    webGpuRunner,
+    wasmOptions: {
+      wllamaFactory: async (paths) => {
+        const { Wllama } = await import("@wllama/wllama");
+        return new Wllama({
+          "single-thread/wllama.wasm":
+            paths["single-thread/wllama.wasm"] ?? `${wasmBase}/single-thread/wllama.wasm`,
+          "multi-thread/wllama.wasm":
+            paths["multi-thread/wllama.wasm"] ?? `${wasmBase}/multi-thread/wllama.wasm`,
+        });
+      },
+    },
+  });
+  enginePref = pref;
+  const info = await engine.init("nio-web-models", pref);
+  const label = pref === "gpu" ? (info?.webgpu ? "WebGPU" : "WASM (no WebGPU)") : "WASM SIMD";
+  backendBadge.textContent = `Backend: ${label}`;
+  return engine;
+}
+
+async function clearModelCache(tierId) {
+  try {
+    if (navigator.storage?.getDirectory) {
+      const root = await navigator.storage.getDirectory();
+      try {
+        await root.removeEntry("nio-web-models", { recursive: true });
+      } catch {
+        // ignore if not present
+      }
+    }
+    try {
+      indexedDB.deleteDatabase("nio-web-models");
+    } catch {}
+    loadedTier = null;
+    engine = null;
+    window.Oniya?.toast(`Cleared cache for ${tierId}. Click Download Model to re-fetch.`, { variant: "success" });
+    await checkTierStatus(tierId);
+  } catch (err) {
+    window.Oniya?.toast(`Could not clear cache: ${err.message || err}`, { variant: "danger" });
+  }
+}
+
+async function checkTierStatus(tierId) {
+  currentTier = tierId;
+  pullBtn.hidden = true;
+  resetModelBtn.hidden = true;
+  try {
+    modelStatus.textContent = "Checking...";
+    const eng = await ensureEngine();
+    const list = await eng.catalog();
+    const entry = list.find((m) => m.id === tierId || m.tierId === tierId);
+    if (entry?.installed) {
+      modelStatus.textContent = `${tierId} installed`;
+      modelStatus.dataset.variant = "success";
+      pullBtn.hidden = true;
+      resetModelBtn.hidden = false;
+    } else {
+      modelStatus.textContent = `${tierId} not downloaded`;
+      modelStatus.dataset.variant = "danger";
+      pullBtn.hidden = false;
+    }
+  } catch (err) {
+    modelStatus.textContent = "SDK unavailable";
+    modelStatus.dataset.variant = "danger";
+    window.Oniya?.toast(`Could not init @nio-labs/web-sdk: ${err.message || err}`, { variant: "danger" });
+  }
+}
+
+async function pullSelectedModel() {
+  const tierId = modelSelect.value;
+  if (tierId === "demo") return;
+  try {
+    pullBtn.disabled = true;
+    pullBtn.textContent = "Starting...";
+    dlBanner.hidden = false;
+    dlBar.value = 0;
+    dlPct.textContent = "0%";
+    dlLabel.textContent = `Preparing ${tierId} download...`;
+
+    const eng = await ensureEngine();
+    await eng.pull(tierId, (p) => {
+      const pct = p.totalBytes ? Math.round((p.downloadedBytes / p.totalBytes) * 100) : 0;
+      dlBar.value = pct;
+      dlPct.textContent = `${pct}%`;
+      dlLabel.textContent = `Downloading ${p.artifactId || tierId}...`;
+    });
+
+    dlBanner.hidden = true;
+    pullBtn.hidden = true;
+    modelStatus.textContent = `${tierId} ready`;
+    modelStatus.dataset.variant = "success";
+    window.Oniya?.toast(`${tierId} downloaded!`, { variant: "success" });
+  } catch (err) {
+    console.error("[AgentStudio] pull failed:", err);
+    dlLabel.textContent = `Download failed: ${err.message || err}`;
+    modelStatus.textContent = "Download failed";
+    modelStatus.dataset.variant = "danger";
+    window.Oniya?.toast(`Download failed: ${err.message || err}`, { variant: "danger", ms: 6000 });
+  } finally {
+    pullBtn.disabled = false;
+    pullBtn.textContent = "Download Model";
+  }
+}
+
+async function runDemoStream(prompt) {
+  const session = window.OniyaStream.createSession(chatLog, { role: "Demo Assistant" });
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  session.handleEvent("thinking", { label: "Routing to Mink S (demo replay)" });
+  await sleep(450);
+  session.handleEvent("step", { id: "1", label: "Checked Oniya manifest", state: "done", meta: "52 core" });
+  session.handleEvent("tool", { name: "oniya.validate_ui", status: "OK", output: { valid: true, issues: [] } });
+  await sleep(300);
+
+  if (/approval|deploy/i.test(prompt)) {
+    session.handleEvent("approval", {
+      id: "deploy-1",
+      title: "Deploy Agent Studio to edge?",
+      detail: "Publishes static bundle (~14 KB UI CSS/JS) with zero API keys.",
+      approveLabel: "Approve Deploy",
+    });
+  } else {
+    showSpec(DEMO_SPEC);
+checkTierStatus(currentTier);
+  }
+
+  const reply = `Generated using Oniya Core v0.5.2 (preset: ${window.Oniya?.getPreset?.() || "nordic"})! Switch the model selector to Mink S or Mink 1.5B to run live local inference inside your browser via @nio-labs/web-sdk.`;
+  for (const word of reply.split(" ")) {
+    session.handleEvent("token", word + " ");
+    chatLog.scrollTop = chatLog.scrollHeight;
+    await sleep(35);
+  }
+  session.handleEvent("done", {});
+}
+
+const ONIYA_SPEC_SYSTEM_HINT =
+  'When asked to build UI, respond with a JSON code block using OniyaSpec schema: {"type":"card","title":"...","desc":"...","children":[{"type":"stat","label":"...","value":"...","badge":"...","variant":"success"},{"type":"alert","variant":"success","text":"..."},{"type":"button","variant":"primary","text":"...","toast":"..."}]}. Allowed types: card,stack,row,grid,heading,subheading,text,caption,badge,button,alert,banner,stat,progress,diff,timeline,table. Keep it compact.';
+
+function tryExtractSpec(text) {
+  const m = text.match(/```json\s*([\s\S]*?)```/i) || text.match(/(\{[\s\S]*"type"[\s\S]*\})/);
+  if (!m) return null;
+  try {
+    const parsed = JSON.parse(m[1].trim());
+    return parsed && typeof parsed === "object" && parsed.type ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+async function runMinkStream(prompt) {
+  const eng = await ensureEngine();
+  if (loadedTier !== currentTier) {
+    modelStatus.textContent = `Loading ${currentTier}...`;
+    const loaded = await eng.load(currentTier);
+    loadedTier = currentTier;
+    const activeBackend = loaded?.backend || "unknown";
+    modelStatus.textContent = `${currentTier} loaded`;
+    modelStatus.dataset.variant = "success";
+    backendBadge.textContent = `Backend: ${activeBackend}`;
+  }
+  const session = window.OniyaStream.createSession(chatLog, { role: currentTier });
+  session.handleEvent("thinking", { label: `Running ${currentTier} locally` });
+  const fullPrompt = /ui|card|spec|dashboard|page|button|form|status/i.test(prompt)
+    ? `${ONIYA_SPEC_SYSTEM_HINT}\n\nUser request: ${prompt}`
+    : prompt;
+  let fullText = "";
+  await eng.generateStream(fullPrompt, { maxTokens: 256, temperature: 0.2 }, (tok) => {
+    fullText += tok;
+    session.handleEvent("token", tok);
+    chatLog.scrollTop = chatLog.scrollHeight;
+  });
+  session.handleEvent("done", {});
+  const parsed = tryExtractSpec(fullText);
+  if (parsed) {
+    showSpec(parsed);
+    window.Oniya?.toast("Live Spec Preview updated from Mink!", { variant: "success" });
+  }
+}
+
+async function handlePrompt(prompt) {
+  const text = prompt.trim();
+  if (!text) return;
+  appendUserMsg(text);
+  $("send-btn").disabled = true;
+  try {
+    await runMinkStream(text);
+  } catch (err) {
+    const msg = String(err.message || err);
+    if (/non-empty Blob or File/i.test(msg)) {
+      resetModelBtn.hidden = false;
+      pullBtn.hidden = false;
+      modelStatus.textContent = "Empty cached file";
+      modelStatus.dataset.variant = "danger";
+      window.Oniya?.toast("Cached model file is 0 bytes (interrupted download). Click 'Clear Cache' then 'Download Model'.", { variant: "danger", ms: 7000 });
+    } else {
+      window.Oniya?.toast(msg, { variant: "danger" });
+    }
+  } finally {
+    $("send-btn").disabled = false;
+  }
+}
+
+// Wire UI events
+modelSelect.addEventListener("change", () => checkTierStatus(modelSelect.value));
+backendSelect.addEventListener("change", async () => {
+  const pref = backendSelect.value;
+  window.Oniya?.toast(`Switching backend to ${pref === "gpu" ? "WebGPU" : "WASM SIMD"}...`);
+  await ensureEngine(pref);
+  await checkTierStatus(modelSelect.value);
+});
+pullBtn.addEventListener("click", pullSelectedModel);
+resetModelBtn.addEventListener("click", () => clearModelCache(modelSelect.value));
+presetSelect.addEventListener("change", () => window.Oniya?.setPreset(presetSelect.value));
+$("clear-btn").addEventListener("click", () => { chatLog.innerHTML = ""; });
+$("copy-spec-btn").addEventListener("click", () => {
+  navigator.clipboard?.writeText(specJson.textContent);
+  window.Oniya?.toast("Copied JSON spec", { variant: "success" });
+});
+$("prompt-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const val = $("prompt-input").value;
+  $("prompt-input").value = "";
+  handlePrompt(val);
+});
+document.querySelectorAll("[data-prompt]").forEach((chip) => {
+  chip.addEventListener("click", () => handlePrompt(chip.dataset.prompt));
+});
+$("teach-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const trigger = $("teach-key").value.trim();
+  const fact = $("teach-val").value.trim();
+  if (!trigger || !fact) return;
+  localMemories.push({ trigger, fact });
+  renderMemories();
+  if (engine) {
+    try { await engine.teach(trigger, fact); } catch {}
+  }
+  e.target.reset();
+  window.Oniya?.toast(`Remembered: ${trigger}`, { variant: "success" });
+});
+
+document.addEventListener("oniya:approve", (e) => window.Oniya?.toast(`Approved: ${e.detail?.title || "action"}`, { variant: "success" }));
+document.addEventListener("oniya:reject", () => window.Oniya?.toast("Rejected", { variant: "danger" }));
+
+// Sync saved preset & render initial spec
+try {
+  const saved = localStorage.getItem("on-preset");
+  if (saved) presetSelect.value = saved;
+} catch {}
+showSpec(DEMO_SPEC);
+checkTierStatus(currentTier);

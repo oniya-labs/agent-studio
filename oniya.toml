@@ -1,0 +1,23 @@
+[project]
+name = "agent-studio"
+
+[ui]
+css = "oniya/oniya.css"
+theme = "oniya/theme.css"
+preset = "nordic"
+palette = "blue"
+mode = "light"
+mobile = true
+bind = true
+icons = "line"
+manifest = "oniya/manifest.json"
+
+[router]
+mode = "hash"
+transition = "push"
+fallback = "index.html"
+
+[server]
+port = 5173
+host = "127.0.0.1"
+cors = true
