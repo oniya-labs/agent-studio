@@ -272,9 +272,13 @@ function normalizeSpec(node, parentType) {
     else if (node.title) node.type = "card";
     else if (node.text) node.type = "text";
   }
-  if (Array.isArray(node.cols) && !Array.isArray(node.children)) {
-    node.children = node.cols;
-    node.cols = Math.min(node.children.length || 2, 3);
+  if (Array.isArray(node.cols)) {
+    if (node.cols.length > 0 && !Array.isArray(node.children)) {
+      node.children = node.cols;
+      node.cols = Math.min(node.children.length || 2, 3);
+    } else {
+      delete node.cols;
+    }
   }
   if (Array.isArray(node.children) && node.type === "stat") {
     node.type = parentType ? "grid" : "card";
