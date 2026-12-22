@@ -258,7 +258,7 @@ checkTierStatus(currentTier);
 }
 
 const ONIYA_SPEC_SYSTEM_HINT =
-  'Reply with ONE compact ```json``` object for OniyaSpec using ONLY the user request content. Keep every title/desc/text very short (max 6 words). Root type is "card" with title, desc, and children array. Allowed child types: grid (cols, gap, children), row (gap, children), stat (label, value, badge, variant), heading (text), text (text), alert (variant, text), banner (variant, text), diff (title, content), button (variant, text, toast).';
+  'Reply with ONE compact ```json``` object for OniyaSpec using ONLY the user request content. No prose or marketing copy. EVERY object (root and every child) MUST start with "type". Keep every title/label/value/text short (1-4 words). Root type is "card" with type, title, desc, and children array. Allowed child types: grid (type, cols, gap, children), row (type, gap, children), stat (type, label, value, variant), heading (type, text), text (type, text), alert (type, variant, text), banner (type, variant, text), diff (type, title, content), button (type, variant, text, toast).';
 
 function normalizeSpec(node, parentType) {
   if (!node || typeof node !== "object") return node;
@@ -384,11 +384,15 @@ async function runMinkStream(prompt) {
   }
   const t0 = performance.now();
   let ttftMs = null;
-  const fullPrompt = /ui|card|spec|dashboard|page|button|form|status/i.test(prompt)
+  const isSpecPrompt = /ui|card|spec|dashboard|page|button|form|status/i.test(prompt);
+  const fullPrompt = isSpecPrompt
     ? `${ONIYA_SPEC_SYSTEM_HINT}\n\nRequest: ${prompt}`
     : prompt;
   let fullText = "";
-  const summary = await eng.generateStream(fullPrompt, { maxTokens: 512, temperature: 0.2 }, (tok) => {
+  const summary = await eng.generateStream(
+    fullPrompt,
+    { maxTokens: 512, temperature: isSpecPrompt ? 0.0 : 0.2 },
+    (tok) => {
     if (ttftMs === null) ttftMs = Math.round(performance.now() - t0);
     fullText += tok;
     session.handleEvent("token", tok);
