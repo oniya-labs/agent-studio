@@ -338,6 +338,7 @@ function normalizeSpec(node, parentType) {
   if (node.type === "stat") {
     if (!node.label && node.title) node.label = node.title;
     if (node.value === undefined && node.content !== undefined) node.value = String(node.content);
+    if (!node.label && node.value === undefined && node.text) node.type = "text";
     if (typeof node.badge !== "string") delete node.badge;
   }
   if (node.type === "primary" || node.type === "secondary" || node.type === "danger" || node.type === "ghost") {
