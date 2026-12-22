@@ -395,23 +395,7 @@ async function runMinkStream(prompt) {
   const eng = await ensureEngine();
   if (loadedTier !== currentTier) {
     modelStatus.textContent = `Loading ${currentTier}...`;
-    let loraArg;
-    if ((currentTier === "mink-1.5b" || currentTier === "mink-s") && eng.storage) {
-      const loraFile = "oniyaspec-lora.tar.gz";
-      const loraKey = "oniyaspec-lora-v2.tar.gz";
-      try {
-        if (!(await eng.storage.has(loraKey))) {
-          const resp = await fetch(`${import.meta.env.BASE_URL}lora/${loraFile}?v=2`);
-          if (resp.ok) {
-            await eng.storage.put(loraKey, new Uint8Array(await resp.arrayBuffer()));
-          }
-        }
-        if (await eng.storage.has(loraKey)) loraArg = loraKey;
-      } catch (err) {
-        console.warn("[AgentStudio] Could not load OniyaSpec LoRA:", err);
-      }
-    }
-    const loaded = await eng.load(currentTier, loraArg);
+    const loaded = await eng.load(currentTier);
     loadedTier = currentTier;
     const activeBackend = loaded?.backend || "unknown";
     const caps = await eng.capabilities();
@@ -419,14 +403,10 @@ async function runMinkStream(prompt) {
     const extra = activeBackend === "wasm-simd"
       ? `${threads} · ${caps?.webGpuReason || "cpu"}`
       : "GPU";
-    const loraTag = loaded?.lora || loaded?.loraName ? " + LoRA" : "";
-    if (loraArg && !loraTag && loaded?.loraFallbackReason) {
-      console.warn("[AgentStudio] LoRA fallback:", loaded.loraFallbackReason);
-    }
-    modelStatus.textContent = `${currentTier} loaded${loraTag}`;
+    modelStatus.textContent = `${currentTier} loaded`;
     modelStatus.dataset.variant = "success";
     backendBadge.textContent = `Backend: ${activeBackend} (${extra})`;
-    session.handleEvent("thinking", { label: `Running ${currentTier}${loraTag} locally` });
+    session.handleEvent("thinking", { label: `Running ${currentTier} locally` });
   }
   const t0 = performance.now();
   let ttftMs = null;
