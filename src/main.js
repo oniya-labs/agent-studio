@@ -127,10 +127,10 @@ async function ensureEngine(forcePref) {
   if (gpuBanner && gpuBannerText) {
     if (pref === "gpu" && !usingGpu) {
       const hint = caps?.webGpuReason === "no-adapter"
-        ? "Enable graphics acceleration in chrome://settings/system (or check chrome://gpu) and relaunch."
+        ? "On Windows Chrome: enable <code>chrome://flags/#ignore-gpu-blocklist</code> and <code>chrome://flags/#enable-unsafe-webgpu</code>, then relaunch (or check <code>chrome://settings/system</code>)."
         : caps?.webGpuReason === "insecure-context"
-          ? "Open this page on http://localhost:5173, http://127.0.0.1:5173, or HTTPS."
-          : "Enable WebGPU in chrome://flags/#enable-unsafe-webgpu or update your browser.";
+          ? "Open this page on <code>http://localhost:5173</code>, <code>http://127.0.0.1:5173</code>, or HTTPS."
+          : "Enable <code>chrome://flags/#enable-unsafe-webgpu</code> or update your browser.";
       gpuBannerText.innerHTML = `<strong>WebGPU unavailable (${caps?.webGpuReason || "unknown"}):</strong> falling back to CPU WASM SIMD (slower). ${hint}`;
       gpuBanner.hidden = false;
     } else {
