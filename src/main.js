@@ -265,13 +265,42 @@ Rules:
 - Put paired actions (e.g. Approve + Reject) inside {"type":"row","gap":2,"children":[{"type":"button","variant":"primary","text":"Approve","toast":"Approved"},{"type":"button","variant":"danger","text":"Reject","toast":"Rejected"}]}.
 - Omit empty/null properties. Only put "toast" on buttons. Keep JSON clean and compact.`;
 
+function normalizeSpec(node) {
+  if (!node || typeof node !== "object") return node;
+  if (node.type === "stat" && !node.label && node.title) {
+    node.label = node.title;
+  }
+  if (Array.isArray(node.children)) {
+    node.children = node.children.map(normalizeSpec);
+  }
+  return node;
+}
+
+function tryParseWithRepair(raw) {
+  const cleaned = raw.trim().replace(/^```json\s*/i, "").replace(/`+\s*$/, "").trim();
+  try {
+    return JSON.parse(cleaned);
+  } catch {
+    // Repair common small-LLM mistakes: unquoted keys & trailing commas
+    const repaired = cleaned
+      .replace(/([{,]\s*)([a-zA-Z_][a-zA-Z0-9_]*)\s*:/g, '$1"$2":')
+      .replace(/,\s*([}\]])/g, "$1");
+    return JSON.parse(repaired);
+  }
+}
+
 function tryExtractSpec(text) {
-  const m = text.match(/```json\s*([\s\S]*?)```/i) || text.match(/(\{[\s\S]*"type"[\s\S]*\})/);
+  const m =
+    text.match(/```json\s*([\s\S]*?)`{2,3}/i) ||
+    text.match(/(\{[\s\S]*"type"[\s\S]*\})/);
   if (!m) return null;
   try {
-    const parsed = JSON.parse(m[1].trim());
-    return parsed && typeof parsed === "object" && parsed.type ? parsed : null;
-  } catch {
+    const parsed = tryParseWithRepair(m[1]);
+    return parsed && typeof parsed === "object" && parsed.type
+      ? normalizeSpec(parsed)
+      : null;
+  } catch (err) {
+    console.warn("[AgentStudio] Could not parse OniyaSpec JSON:", err, m[1]);
     return null;
   }
 }
