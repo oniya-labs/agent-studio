@@ -396,7 +396,10 @@ async function runMinkStream(prompt) {
     const extra = activeBackend === "wasm-simd"
       ? `${threads} · ${caps?.webGpuReason || "cpu"}`
       : "GPU";
-    const loraTag = loaded?.lora ? " + LoRA" : "";
+    const loraTag = loaded?.lora || loaded?.loraName ? " + LoRA" : "";
+    if (loraArg && !loraTag && loaded?.loraFallbackReason) {
+      console.warn("[AgentStudio] LoRA fallback:", loaded.loraFallbackReason);
+    }
     modelStatus.textContent = `${currentTier} loaded${loraTag}`;
     modelStatus.dataset.variant = "success";
     backendBadge.textContent = `Backend: ${activeBackend} (${extra})`;
@@ -433,7 +436,10 @@ async function runMinkStream(prompt) {
     showSpec(parsed);
     window.Oniya?.toast("Live Spec Preview updated from Mink!", { variant: "success" });
   } else if (parsed) {
-    window.Oniya?.toast("Model returned an incomplete spec — try Mink 1.5B for better JSON accuracy.", { variant: "danger", ms: 5000 });
+    const hint = currentTier === "mink-1.5b"
+      ? "try re-sending or simplifying the prompt."
+      : "try Mink 1.5B for better JSON accuracy.";
+    window.Oniya?.toast(`Model returned an incomplete spec — ${hint}`, { variant: "danger", ms: 5000 });
   }
 }
 
