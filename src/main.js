@@ -29,7 +29,7 @@ const LORA_ADAPTERS = [
     file: "oniyaspec-lora.tar.gz",
     storageKey: "oniyaspec-lora-v2.tar.gz",
     version: "2",
-    tiers: ["mink-s", "mink-1.5b"],
+    tiers: ["mink-1.5b"],
     defaultSelected: true,
   },
   // Add more standalone adapters here, e.g.:
@@ -75,7 +75,7 @@ const memoryList = $("memory-list");
 let engine = null;
 let enginePref = null;
 let loadedTier = null;
-let currentTier = "mink-s";
+let currentTier = "mink-1.5b";
 let localMemories = [];
 
 function showSpec(spec) {
