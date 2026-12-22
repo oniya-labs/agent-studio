@@ -479,15 +479,21 @@ async function runMinkStream(prompt) {
     ? `${ONIYA_SPEC_SYSTEM_HINT}\n\nRequest: ${prompt}`
     : prompt;
   let fullText = "";
+  const ac = new AbortController();
   const summary = await eng.generateStream(
     fullPrompt,
-    { maxTokens: 512, temperature: isSpecPrompt ? 0.1 : 0.2 },
+    { maxTokens: 512, temperature: isSpecPrompt ? 0.0 : 0.2, signal: ac.signal },
     (tok) => {
-    if (ttftMs === null) ttftMs = Math.round(performance.now() - t0);
-    fullText += tok;
-    session.handleEvent("token", tok);
-    chatLog.scrollTop = chatLog.scrollHeight;
-  });
+      if (ttftMs === null) ttftMs = Math.round(performance.now() - t0);
+      fullText += tok;
+      session.handleEvent("token", tok);
+      chatLog.scrollTop = chatLog.scrollHeight;
+      // Stop immediately after the closing ``` fence so small models never ramble past JSON
+      if (isSpecPrompt && /```json[\s\S]*?\}\s*```/i.test(fullText)) {
+        ac.abort();
+      }
+    }
+  );
   const baseBadge = backendBadge.textContent.split(" · ")[0];
   const parts = [baseBadge];
   if (ttftMs !== null) parts.push(`TTFT ${(ttftMs / 1000).toFixed(1)}s`);
