@@ -376,14 +376,15 @@ async function runMinkStream(prompt) {
     let loraArg;
     if ((currentTier === "mink-1.5b" || currentTier === "mink-s") && eng.storage) {
       const loraFile = "oniyaspec-lora.tar.gz";
+      const loraKey = "oniyaspec-lora-v2.tar.gz";
       try {
-        if (!(await eng.storage.has(loraFile))) {
-          const resp = await fetch(`${import.meta.env.BASE_URL}lora/${loraFile}`);
+        if (!(await eng.storage.has(loraKey))) {
+          const resp = await fetch(`${import.meta.env.BASE_URL}lora/${loraFile}?v=2`);
           if (resp.ok) {
-            await eng.storage.put(loraFile, new Uint8Array(await resp.arrayBuffer()));
+            await eng.storage.put(loraKey, new Uint8Array(await resp.arrayBuffer()));
           }
         }
-        if (await eng.storage.has(loraFile)) loraArg = loraFile;
+        if (await eng.storage.has(loraKey)) loraArg = loraKey;
       } catch (err) {
         console.warn("[AgentStudio] Could not load OniyaSpec LoRA:", err);
       }
