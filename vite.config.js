@@ -70,6 +70,7 @@ function nioModelProxyPlugin() {
 }
 
 export default defineConfig({
+  base: process.env.GITHUB_ACTIONS ? "/agent-studio/" : "/",
   plugins: [nioModelProxyPlugin()],
   server: { headers: coopCoepHeaders },
   preview: { headers: coopCoepHeaders },
