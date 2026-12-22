@@ -258,7 +258,7 @@ checkTierStatus(currentTier);
 }
 
 const ONIYA_SPEC_SYSTEM_HINT =
-  'Reply with ONE compact ```json ... ``` OniyaSpec object (no null fields, toast only on buttons). Types: card,row,grid,heading,text,badge,button(primary|ghost|danger),alert(success|danger),banner(info|success|warning|danger),stat(label,value,badge,variant),progress,diff,table. Put Approve+Reject inside a row.';
+  'Reply with ONE compact ```json ... ``` OniyaSpec object (no null fields, toast only on buttons). Types: card,row,grid,heading,text,badge,button(primary|ghost|danger),alert(success|danger),banner(info|success|warning|danger),stat(label,value,badge,variant),progress,diff,table. Group multiple buttons in a row.';
 
 function normalizeSpec(node) {
   if (!node || typeof node !== "object") return node;
