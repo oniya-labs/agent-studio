@@ -23,6 +23,7 @@ const DEMO_SPEC = {
 const $ = (id) => document.getElementById(id);
 const chatLog = $("chat-log");
 const modelSelect = $("model-select");
+const loraSelect = $("lora-select");
 const backendSelect = $("backend-select");
 const presetSelect = $("preset-select");
 const modelStatus = $("model-status");
@@ -352,9 +353,10 @@ function tryParseWithRepair(raw) {
   try {
     return JSON.parse(cleaned);
   } catch {
-    // Repair common small-LLM mistakes: unquoted keys, trailing commas, and truncated closing brackets
+    // Repair common small-LLM mistakes: unquoted keys, missing commas, trailing commas, and truncated closing brackets
     const repaired = cleaned
       .replace(/([{,]\s*)([a-zA-Z_][a-zA-Z0-9_]*)\s*:/g, '$1"$2":')
+      .replace(/("(?:\\.|[^"\\])*"|\btrue\b|\bfalse\b|\bnull\b|\d+)\s+(?="[^"]*"\s*:)/g, "$1, ")
       .replace(/,\s*([}\]])/g, "$1");
     try {
       return JSON.parse(repaired);
@@ -393,20 +395,42 @@ async function runMinkStream(prompt) {
   await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
 
   const eng = await ensureEngine();
-  if (loadedTier !== currentTier) {
-    modelStatus.textContent = `Loading ${currentTier}...`;
-    const loaded = await eng.load(currentTier);
-    loadedTier = currentTier;
+  const wantLora = loraSelect?.value === "oniyaspec" && (currentTier === "mink-1.5b" || currentTier === "mink-s");
+  const loadKey = `${currentTier}:${wantLora ? "oniyaspec" : "base"}`;
+  if (loadedTier !== loadKey) {
+    modelStatus.textContent = `Loading ${currentTier}${wantLora ? " + LoRA" : ""}...`;
+    let loraArg;
+    if (wantLora && eng.storage) {
+      const loraFile = "oniyaspec-lora.tar.gz";
+      const loraKey = "oniyaspec-lora-v2.tar.gz";
+      try {
+        if (!(await eng.storage.has(loraKey))) {
+          const resp = await fetch(`${import.meta.env.BASE_URL}lora/${loraFile}?v=2`);
+          if (resp.ok) {
+            await eng.storage.put(loraKey, new Uint8Array(await resp.arrayBuffer()));
+          }
+        }
+        if (await eng.storage.has(loraKey)) loraArg = loraKey;
+      } catch (err) {
+        console.warn("[AgentStudio] Could not load OniyaSpec LoRA:", err);
+      }
+    }
+    const loaded = await eng.load(currentTier, loraArg);
+    loadedTier = loadKey;
     const activeBackend = loaded?.backend || "unknown";
     const caps = await eng.capabilities();
     const threads = loaded?.threads ? `${loaded.threads}t` : (caps?.crossOriginIsolated && caps?.sharedArrayBuffer ? "multi-thread" : "1t");
     const extra = activeBackend === "wasm-simd"
       ? `${threads} · ${caps?.webGpuReason || "cpu"}`
       : "GPU";
-    modelStatus.textContent = `${currentTier} loaded`;
+    const loraTag = loaded?.lora || loaded?.loraName ? " + LoRA" : "";
+    if (loraArg && !loraTag && loaded?.loraFallbackReason) {
+      console.warn("[AgentStudio] LoRA fallback:", loaded.loraFallbackReason);
+    }
+    modelStatus.textContent = `${currentTier} loaded${loraTag}`;
     modelStatus.dataset.variant = "success";
     backendBadge.textContent = `Backend: ${activeBackend} (${extra})`;
-    session.handleEvent("thinking", { label: `Running ${currentTier} locally` });
+    session.handleEvent("thinking", { label: `Running ${currentTier}${loraTag} locally` });
   }
   const t0 = performance.now();
   let ttftMs = null;
@@ -471,6 +495,12 @@ async function handlePrompt(prompt) {
 
 // Wire UI events
 modelSelect.addEventListener("change", () => checkTierStatus(modelSelect.value));
+loraSelect?.addEventListener("change", () => {
+  loadedTier = null;
+  if (modelStatus.textContent.includes("loaded")) {
+    modelStatus.textContent = `${modelSelect.value} (${loraSelect.value === "oniyaspec" ? "LoRA pending" : "base pending"})`;
+  }
+});
 backendSelect.addEventListener("change", async () => {
   const pref = backendSelect.value;
   window.Oniya?.toast(`Switching backend to ${pref === "gpu" ? "WebGPU" : "WASM SIMD"}...`);
