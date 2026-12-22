@@ -447,17 +447,7 @@ async function runMinkStream(prompt) {
           const url = `${import.meta.env.BASE_URL}lora/${selectedAdapter.file}?v=${selectedAdapter.version || "1"}`;
           const resp = await fetch(url);
           if (resp.ok) {
-            let bytes = new Uint8Array(await resp.arrayBuffer());
-            // Vite/CDNs may send Content-Encoding: gzip for .tar.gz, so fetch() can return raw .tar.
-            // Re-wrap as gzip so @nio-labs/web-sdk's parseAnyLora() always detects the archive cleanly.
-            if (bytes.byteLength >= 2 && !(bytes[0] === 0x1f && bytes[1] === 0x8b) && typeof CompressionStream === "function") {
-              const cs = new CompressionStream("gzip");
-              const writer = cs.writable.getWriter();
-              writer.write(bytes);
-              writer.close();
-              bytes = new Uint8Array(await new Response(cs.readable).arrayBuffer());
-            }
-            await eng.storage.put(selectedAdapter.storageKey, bytes);
+            await eng.storage.put(selectedAdapter.storageKey, new Uint8Array(await resp.arrayBuffer()));
           }
         }
         if (await eng.storage.has(selectedAdapter.storageKey)) loraArg = selectedAdapter.storageKey;
