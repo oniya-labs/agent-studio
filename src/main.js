@@ -323,12 +323,16 @@ function normalizeSpec(node, parentType) {
     node.variant = node.variant || node.type;
     node.type = "button";
   }
-  if ((node.type === "alert" || node.type === "banner") && !node.text) {
+  if ((node.type === "alert" || node.type === "banner" || node.type === "text" || node.type === "heading") && !node.text) {
     const fallback = node.desc || node.message || node.title || node.content;
     if (fallback !== undefined) node.text = String(fallback);
   }
-  if (node.type === "grid" && (typeof node.gap !== "number" || node.gap > 6)) {
-    node.gap = 2;
+  if ((node.type === "grid" || node.type === "row") && typeof node.gap === "string" && /^\d+$/.test(node.gap)) {
+    node.gap = Number(node.gap);
+  }
+  if (node.type === "grid") {
+    if (typeof node.cols === "string" && /^\d+$/.test(node.cols)) node.cols = Number(node.cols);
+    if (typeof node.gap !== "number" || node.gap > 6) node.gap = 2;
   }
   if (Array.isArray(node.children)) {
     node.children = node.children.map((c) => normalizeSpec(c, node.type));
@@ -365,13 +369,33 @@ function closeTruncatedJson(str) {
   return out + stack.reverse().join("");
 }
 
+function repairKeyColons(str) {
+  // Repair small-LLM slips like {"type","grid","gap","3"} or {"type,"stat"} inside objects
+  let s = str.replace(/([{,]\s*)"([a-zA-Z_][a-zA-Z0-9_]*),"(\s*)/g, '$1"$2":$3');
+  // Replace comma after a key string with ':' inside {...} when the key has no ':' yet
+  return s.replace(/\{([^{}\[\]]*)\}/g, (full, inner) => {
+    if (inner.includes(":")) return full;
+    const parts = [];
+    const tokRe = /"(?:\\.|[^"\\])*"|\d+(?:\.\d+)?|true|false|null/g;
+    let m;
+    while ((m = tokRe.exec(inner)) !== null) parts.push(m[0]);
+    if (parts.length < 2 || parts.length % 2 !== 0) return full;
+    const pairs = [];
+    for (let i = 0; i < parts.length; i += 2) {
+      if (!parts[i].startsWith('"')) return full;
+      pairs.push(`${parts[i]}:${parts[i + 1]}`);
+    }
+    return `{${pairs.join(",")}}`;
+  });
+}
+
 function tryParseWithRepair(raw) {
   const cleaned = raw.trim().replace(/^```json\s*/i, "").replace(/`+\s*$/, "").trim();
   try {
     return JSON.parse(cleaned);
   } catch {
-    // Repair common small-LLM mistakes: unquoted keys, missing commas, trailing commas, and truncated closing brackets
-    const repaired = cleaned
+    // Repair common small-LLM mistakes: unquoted keys, comma-for-colon, missing commas, trailing commas, and truncated brackets
+    const repaired = repairKeyColons(cleaned)
       .replace(/([{,]\s*)([a-zA-Z_][a-zA-Z0-9_]*)\s*:/g, '$1"$2":')
       .replace(/("(?:\\.|[^"\\])*"|\btrue\b|\bfalse\b|\bnull\b|\d+)\s+(?="[^"]*"\s*:)/g, "$1, ")
       .replace(/,\s*([}\]])/g, "$1");
@@ -460,7 +484,13 @@ async function runMinkStream(prompt) {
   const ac = new AbortController();
   const summary = await eng.generateStream(
     fullPrompt,
-    { maxTokens: 512, temperature: isSpecPrompt ? 0.0 : 0.2, signal: ac.signal },
+    {
+      maxTokens: 512,
+      temperature: isSpecPrompt ? 0.0 : 0.2,
+      // Structured JSON repeats quotes/colons/keys constantly; a repetition penalty corrupts it.
+      repeatPenalty: isSpecPrompt ? 1.0 : undefined,
+      signal: ac.signal,
+    },
     (tok) => {
       if (ttftMs === null) ttftMs = Math.round(performance.now() - t0);
       fullText += tok;
