@@ -4,6 +4,18 @@
 
 **Live Demo:** [https://oniya-labs.github.io/agent-studio/](https://oniya-labs.github.io/agent-studio/) *(zero-install Demo Mode works immediately in any modern browser)*
 
+## Tech Stack
+
+| Layer | Technology |
+| --- | --- |
+| **UI Framework** | **Oniya Core v0.5.2** (`@oniya-labs/ui`) — zero-JS core CSS, 9 signature themes (`oniya-themes.css`), icons, `oniya.js` |
+| **Agent Streaming & Spec** | `oniya-stream.js` (SSE replay & live streaming) · `oniya-spec.js` (safe JSON-to-UI rendering) |
+| **Local AI Runtime** | **`@nio-labs/web-sdk`** (`^0.5.18`) — Mink XS / Mink S / Mink 1.5B |
+| **Inference Backend** | **`@wllama/wllama`** (`^2.3.5`) — WebGPU with WASM SIMD fallback |
+| **Local Storage** | OPFS / IndexedDB (model weights & episodic memory via `/teach`) |
+| **Build & Dev** | **Vite 6** (COOP/COEP headers + local model/WASM proxy middleware) |
+| **Validation & Hosting** | GitHub Actions CI (`vite build` + `oniya validate`) · GitHub Pages |
+
 ## Features
 
 - **Zero API keys** — runs directly in the browser via WebGPU (with WASM SIMD fallback).
