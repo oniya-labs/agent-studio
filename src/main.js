@@ -269,10 +269,32 @@ function normalizeSpec(node, parentType) {
     if (Array.isArray(node.children)) node.type = "card";
     else if (parentType === "grid" || node.value !== undefined) node.type = "stat";
     else if (node.title) node.type = "card";
+    else if (node.text) node.type = "text";
+  }
+  if (Array.isArray(node.cols) && !Array.isArray(node.children)) {
+    node.children = node.cols;
+    node.cols = Math.min(node.children.length || 2, 3);
   }
   if (Array.isArray(node.children) && node.type === "stat") {
     node.type = parentType ? "grid" : "card";
     if (node.type === "grid" && typeof node.cols !== "number") node.cols = Math.min(node.children.length || 2, 3);
+  }
+  if (!parentType && node.type === "card" && Array.isArray(node.children)) {
+    if (node.successAlert && !node.children.some((c) => c?.type === "alert")) {
+      node.children.push({
+        type: "alert",
+        variant: "success",
+        text: typeof node.successAlert === "string" ? node.successAlert : "All systems operational.",
+      });
+    }
+    if (node.primaryRefreshButton && !node.children.some((c) => c?.type === "button")) {
+      node.children.push({
+        type: "button",
+        variant: "primary",
+        text: typeof node.primaryRefreshButton === "string" ? node.primaryRefreshButton : "Refresh",
+        toast: true,
+      });
+    }
   }
   if (node.type === "stat") {
     if (!node.label && node.title) node.label = node.title;
