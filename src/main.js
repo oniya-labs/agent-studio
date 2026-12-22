@@ -112,9 +112,19 @@ async function ensureEngine(forcePref) {
     },
   });
   enginePref = pref;
-  const info = await engine.init("nio-web-models", pref);
-  const label = pref === "gpu" ? (info?.webgpu ? "WebGPU" : "WASM (no WebGPU)") : "WASM SIMD";
+  await engine.init("nio-web-models", pref);
+  const caps = await engine.capabilities();
+  const usingGpu = pref !== "cpu" && caps?.webGpu && Boolean(webGpuRunner);
+  const label = pref === "cpu"
+    ? "WASM SIMD"
+    : usingGpu
+      ? "WebGPU"
+      : `WASM (${caps?.webGpuReason || "no WebGPU"})`;
   backendBadge.textContent = `Backend: ${label}`;
+  backendBadge.title = caps?.webGpuReason || "";
+  if (pref === "gpu" && !usingGpu) {
+    console.warn("[AgentStudio] WebGPU unavailable, falling back to wasm-simd:", caps?.webGpuReason);
+  }
   return engine;
 }
 
