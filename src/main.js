@@ -262,6 +262,9 @@ const ONIYA_SPEC_SYSTEM_HINT =
 
 function normalizeSpec(node) {
   if (!node || typeof node !== "object") return node;
+  if (!node.type && (Array.isArray(node.children) || node.title)) {
+    node.type = "card";
+  }
   if (node.type === "stat" && !node.label && node.title) {
     node.label = node.title;
   }
@@ -333,7 +336,7 @@ async function runMinkStream(prompt) {
     ? `${ONIYA_SPEC_SYSTEM_HINT}\n\nRequest: ${prompt}`
     : prompt;
   let fullText = "";
-  const summary = await eng.generateStream(fullPrompt, { maxTokens: 192, temperature: 0.2 }, (tok) => {
+  const summary = await eng.generateStream(fullPrompt, { maxTokens: 320, temperature: 0.2 }, (tok) => {
     if (ttftMs === null) ttftMs = Math.round(performance.now() - t0);
     fullText += tok;
     session.handleEvent("token", tok);
