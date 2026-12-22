@@ -275,8 +275,19 @@ const ONIYA_SPEC_SYSTEM_HINT =
 
 function normalizeSpec(node, parentType) {
   if (!node || typeof node !== "object") return node;
-  if (!node.type && node.card && typeof node.card === "object") {
-    node = { type: "card", ...node.card };
+  if (!node.type) {
+    if (Array.isArray(node.row)) {
+      node = { type: "row", gap: 2, children: node.row };
+    } else if (Array.isArray(node.grid)) {
+      node = { type: "grid", cols: Math.min(node.grid.length || 2, 3), gap: 2, children: node.grid };
+    } else {
+      for (const k of ["card", "grid", "row", "stat", "heading", "text", "alert", "banner", "diff", "button"]) {
+        if (node[k] && typeof node[k] === "object" && !Array.isArray(node[k])) {
+          node = { type: k, ...node[k] };
+          break;
+        }
+      }
+    }
   }
   if (!node.type) {
     if (Array.isArray(node.children)) node.type = "card";
@@ -322,6 +333,9 @@ function normalizeSpec(node, parentType) {
   if (node.type === "primary" || node.type === "secondary" || node.type === "danger" || node.type === "ghost") {
     node.variant = node.variant || node.type;
     node.type = "button";
+  }
+  if ((node.type === "alert" || node.type === "banner") && node.variant && !["success", "warning", "danger", "info", "accent"].includes(node.variant)) {
+    node.variant = "info";
   }
   if ((node.type === "alert" || node.type === "banner" || node.type === "text" || node.type === "heading") && !node.text) {
     const fallback = node.desc || node.message || node.title || node.content;
@@ -394,8 +408,11 @@ function tryParseWithRepair(raw) {
   try {
     return JSON.parse(cleaned);
   } catch {
-    // Repair common small-LLM mistakes: unquoted keys, comma-for-colon, missing }, before "type", missing commas, trailing commas
+    // Repair common small-LLM mistakes: unquoted keys, unclosed wrapper {"diff":{...}, comma-for-colon, missing }, before "type", missing commas, trailing commas
     const repaired = repairKeyColons(cleaned)
+      .replace(/\{\s*"(card|grid|row|stat|heading|text|alert|banner|diff|button)"\s*:\s*\{([^{}]*)\}\s*(?=[,\]])/g, (_, tag, inner) =>
+        /"type"\s*:/.test(inner) ? `{${inner}}` : `{"type":"${tag}",${inner}}`
+      )
       .replace(/([{,]\s*)([a-zA-Z_][a-zA-Z0-9_]*)\s*:/g, '$1"$2":')
       .replace(/("(?:\\.|[^"\\])*"|\btrue\b|\bfalse\b|\bnull\b|\d+)\s+(?="[^"]*"\s*:)/g, "$1, ")
       .replace(/,\s*([}\]])/g, "$1")
