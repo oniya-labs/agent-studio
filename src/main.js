@@ -87,23 +87,13 @@ async function ensureEngine(forcePref) {
     ? "/wasm"
     : "https://cdn.jsdelivr.net/npm/@wllama/wllama@2.3.5/esm";
   const catalog = Array.isArray(sdk.DEFAULT_WEB_CATALOG)
-    ? sdk.DEFAULT_WEB_CATALOG.map((entry) => {
-        let artifacts = (entry.artifacts || []).map((a) => ({
+    ? sdk.DEFAULT_WEB_CATALOG.map((entry) => ({
+        ...entry,
+        artifacts: (entry.artifacts || []).map((a) => ({
           ...a,
           url: isLocal ? `/local-models/${a.filename}` : a.url,
-        }));
-        if (entry.id === "mink-1.5b") {
-          // Prefer the 1.5B builder artifact over the 0.5B scout artifact on all devices
-          const builderIdx = artifacts.findIndex((a) =>
-            a.filename?.includes("mink-builder-1.5b")
-          );
-          if (builderIdx > 0) {
-            const [builder] = artifacts.splice(builderIdx, 1);
-            artifacts = [builder, ...artifacts];
-          }
-        }
-        return { ...entry, artifacts };
-      })
+        })),
+      }))
     : undefined;
   const webGpuRunner = sdk.NioWebGpuRunner ? new sdk.NioWebGpuRunner() : undefined;
   engine = new sdk.NioWebEngine({
