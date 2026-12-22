@@ -257,8 +257,13 @@ checkTierStatus(currentTier);
   session.handleEvent("done", {});
 }
 
-const ONIYA_SPEC_SYSTEM_HINT =
-  'When asked to build UI, respond with a JSON code block using OniyaSpec schema: {"type":"card","title":"...","desc":"...","children":[{"type":"stat","label":"...","value":"...","badge":"...","variant":"success"},{"type":"alert","variant":"success","text":"..."},{"type":"button","variant":"primary","text":"...","toast":"..."}]}. Allowed types: card,stack,row,grid,heading,subheading,text,caption,badge,button,alert,banner,stat,progress,diff,timeline,table. Keep it compact.';
+const ONIYA_SPEC_SYSTEM_HINT = `Respond ONLY with one compact \`\`\`json ... \`\`\` block using OniyaSpec.
+Rules:
+- Root is usually {"type":"card","title":"...","desc":"...","children":[...]}.
+- Allowed types: card, stack, row, grid, heading, subheading, text, caption, badge, button, alert, banner, stat, progress, diff, timeline, table, input, select, divider.
+- Variants: button ("primary"|"ghost"|"danger"), badge ("accent"|"success"|"danger"), alert ("success"|"danger" or omit), banner ("info"|"success"|"warning"|"danger").
+- Put paired actions (e.g. Approve + Reject) inside {"type":"row","gap":2,"children":[{"type":"button","variant":"primary","text":"Approve","toast":"Approved"},{"type":"button","variant":"danger","text":"Reject","toast":"Rejected"}]}.
+- Omit empty/null properties. Only put "toast" on buttons. Keep JSON clean and compact.`;
 
 function tryExtractSpec(text) {
   const m = text.match(/```json\s*([\s\S]*?)```/i) || text.match(/(\{[\s\S]*"type"[\s\S]*\})/);
