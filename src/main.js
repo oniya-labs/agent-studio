@@ -258,7 +258,7 @@ checkTierStatus(currentTier);
 }
 
 const ONIYA_SPEC_SYSTEM_HINT =
-  'Reply with ONE compact ```json ... ``` OniyaSpec object (no null fields, toast only on buttons). Types: card,row,grid,heading,text,badge,button(primary|ghost|danger),alert(success|danger),banner(info|success|warning|danger),stat(label,value,badge,variant),progress,diff,table. Group multiple buttons in a row.';
+  'Reply with ONE ```json ... ``` OniyaSpec object matching this exact shape:\n```json\n{"type":"card","title":"Status","desc":"All good","children":[{"type":"banner","variant":"success","text":"0 issues"},{"type":"row","gap":2,"children":[{"type":"button","variant":"primary","text":"Save","toast":"Saved"},{"type":"button","variant":"ghost","text":"Cancel"}]}]}\n```';
 
 function normalizeSpec(node) {
   if (!node || typeof node !== "object") return node;
@@ -301,6 +301,16 @@ function tryExtractSpec(text) {
 }
 
 async function runMinkStream(prompt) {
+  // Render thinking indicator immediately after receiving the prompt
+  const session = window.OniyaStream.createSession(chatLog, { role: currentTier });
+  session.handleEvent("thinking", {
+    label: loadedTier !== currentTier
+      ? `Loading ${currentTier} & thinking`
+      : `Running ${currentTier} locally`,
+  });
+  chatLog.scrollTop = chatLog.scrollHeight;
+  await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+
   const eng = await ensureEngine();
   if (loadedTier !== currentTier) {
     modelStatus.textContent = `Loading ${currentTier}...`;
@@ -315,9 +325,8 @@ async function runMinkStream(prompt) {
     modelStatus.textContent = `${currentTier} loaded`;
     modelStatus.dataset.variant = "success";
     backendBadge.textContent = `Backend: ${activeBackend} (${extra})`;
+    session.handleEvent("thinking", { label: `Running ${currentTier} locally` });
   }
-  const session = window.OniyaStream.createSession(chatLog, { role: currentTier });
-  session.handleEvent("thinking", { label: `Running ${currentTier} locally` });
   const t0 = performance.now();
   let ttftMs = null;
   const fullPrompt = /ui|card|spec|dashboard|page|button|form|status/i.test(prompt)
@@ -336,6 +345,10 @@ async function runMinkStream(prompt) {
   if (summary?.tokensPerSec) parts.push(`${summary.tokensPerSec.toFixed(1)} tok/s`);
   backendBadge.textContent = parts.join(" · ");
   session.handleEvent("done", {});
+  if (/^([!?.])\1{10,}/.test(fullText.trim()) || /(.)\1{24,}/.test(fullText)) {
+    window.Oniya?.toast(`${currentTier} hit a repeated-token glitch on WebGPU — try switching Backend to WASM SIMD.`, { variant: "danger", ms: 6000 });
+    return;
+  }
   const parsed = tryExtractSpec(fullText);
   if (parsed && (parsed.title || parsed.desc || parsed.text || (Array.isArray(parsed.children) && parsed.children.length > 0))) {
     showSpec(parsed);
