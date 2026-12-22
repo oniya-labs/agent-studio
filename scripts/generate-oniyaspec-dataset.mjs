@@ -70,13 +70,13 @@ const APPROVAL_TASKS = [
 ];
 
 const DIFF_FIXES = [
-  { title: "Fix Gap Class", content: "- class=\"on-gap-3\"\n+ class=\"on-gap-4\"", banner: "0 issues", ok: "Re-run", no: "Close" },
-  { title: "Fix Alert Key", content: "- \"desc\": \"Ready\"\n+ \"text\": \"Ready\"", banner: "0 issues", ok: "Validate", no: "Dismiss" },
-  { title: "Fix Route Hash", content: "- href=\"/docs\"\n+ href=\"#/docs\"", banner: "All checks passed", ok: "Test", no: "Done" },
-  { title: "Fix Preset Save", content: "- preset = \"nordic\"\n+ preset = saved", banner: "0 issues found", ok: "Save", no: "Cancel" },
-  { title: "Fix F16 Decode", content: "- unpack2x16float(h).x\n+ decodeF16(h)", banner: "Precision verified", ok: "Rebuild", no: "Close" },
-  { title: "Fix Barrier Race", content: "- let m = buf[0];\n+ let m = buf[0];\n+ workgroupBarrier();", banner: "Zero race issues", ok: "Verify", no: "Close" },
-  { title: "Fix CORS Header", content: "- origin: \"*\"\n+ origin: appUrl", banner: "1 fix applied", ok: "Re-run", no: "Close" },
+  { title: "Fix Gap Class", content: "- on-gap-3\n+ on-gap-4", banner: "0 issues", ok: "Re-run", no: "Close" },
+  { title: "Fix Alert Key", content: "- desc: Ready\n+ text: Ready", banner: "0 issues", ok: "Validate", no: "Dismiss" },
+  { title: "Fix Route Hash", content: "- href=/docs\n+ href=#/docs", banner: "All checks passed", ok: "Test", no: "Done" },
+  { title: "Fix Preset Save", content: "- preset = nordic\n+ preset = saved", banner: "0 issues found", ok: "Save", no: "Cancel" },
+  { title: "Fix F16 Decode", content: "- unpack2x16float(h)\n+ decodeF16(h)", banner: "Precision verified", ok: "Rebuild", no: "Close" },
+  { title: "Fix Barrier Race", content: "- let m = buf[0]\n+ workgroupBarrier()", banner: "Zero race issues", ok: "Verify", no: "Close" },
+  { title: "Fix CORS Header", content: "- origin: *\n+ origin: appUrl", banner: "1 fix applied", ok: "Re-run", no: "Close" },
   { title: "Fix Null Check", content: "- return x.name\n+ return x?.name", banner: "0 issues", ok: "Re-run", no: "Close" },
 ];
 

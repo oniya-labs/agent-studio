@@ -394,11 +394,12 @@ function tryParseWithRepair(raw) {
   try {
     return JSON.parse(cleaned);
   } catch {
-    // Repair common small-LLM mistakes: unquoted keys, comma-for-colon, missing commas, trailing commas, and truncated brackets
+    // Repair common small-LLM mistakes: unquoted keys, comma-for-colon, missing }, before "type", missing commas, trailing commas
     const repaired = repairKeyColons(cleaned)
       .replace(/([{,]\s*)([a-zA-Z_][a-zA-Z0-9_]*)\s*:/g, '$1"$2":')
       .replace(/("(?:\\.|[^"\\])*"|\btrue\b|\bfalse\b|\bnull\b|\d+)\s+(?="[^"]*"\s*:)/g, "$1, ")
-      .replace(/,\s*([}\]])/g, "$1");
+      .replace(/,\s*([}\]])/g, "$1")
+      .replace(/([^\[{,\s]),\s*"type"\s*:/g, '$1},{"type":');
     try {
       return JSON.parse(repaired);
     } catch {
