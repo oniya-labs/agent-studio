@@ -270,6 +270,10 @@ function normalizeSpec(node, parentType) {
     else if (parentType === "grid" || node.value !== undefined) node.type = "stat";
     else if (node.title) node.type = "card";
   }
+  if (Array.isArray(node.children) && node.type === "stat") {
+    node.type = parentType ? "grid" : "card";
+    if (node.type === "grid" && typeof node.cols !== "number") node.cols = Math.min(node.children.length || 2, 3);
+  }
   if (node.type === "stat") {
     if (!node.label && node.title) node.label = node.title;
     if (node.value === undefined && node.content !== undefined) node.value = String(node.content);
