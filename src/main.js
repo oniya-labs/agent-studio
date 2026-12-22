@@ -373,7 +373,22 @@ async function runMinkStream(prompt) {
   const eng = await ensureEngine();
   if (loadedTier !== currentTier) {
     modelStatus.textContent = `Loading ${currentTier}...`;
-    const loaded = await eng.load(currentTier);
+    let loraArg;
+    if ((currentTier === "mink-1.5b" || currentTier === "mink-s") && eng.storage) {
+      const loraFile = "oniyaspec-lora.tar.gz";
+      try {
+        if (!(await eng.storage.has(loraFile))) {
+          const resp = await fetch(`${import.meta.env.BASE_URL}lora/${loraFile}`);
+          if (resp.ok) {
+            await eng.storage.put(loraFile, new Uint8Array(await resp.arrayBuffer()));
+          }
+        }
+        if (await eng.storage.has(loraFile)) loraArg = loraFile;
+      } catch (err) {
+        console.warn("[AgentStudio] Could not load OniyaSpec LoRA:", err);
+      }
+    }
+    const loaded = await eng.load(currentTier, loraArg);
     loadedTier = currentTier;
     const activeBackend = loaded?.backend || "unknown";
     const caps = await eng.capabilities();
@@ -381,10 +396,11 @@ async function runMinkStream(prompt) {
     const extra = activeBackend === "wasm-simd"
       ? `${threads} · ${caps?.webGpuReason || "cpu"}`
       : "GPU";
-    modelStatus.textContent = `${currentTier} loaded`;
+    const loraTag = loaded?.lora ? " + LoRA" : "";
+    modelStatus.textContent = `${currentTier} loaded${loraTag}`;
     modelStatus.dataset.variant = "success";
     backendBadge.textContent = `Backend: ${activeBackend} (${extra})`;
-    session.handleEvent("thinking", { label: `Running ${currentTier} locally` });
+    session.handleEvent("thinking", { label: `Running ${currentTier}${loraTag} locally` });
   }
   const t0 = performance.now();
   let ttftMs = null;
