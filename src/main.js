@@ -258,7 +258,7 @@ checkTierStatus(currentTier);
 }
 
 const ONIYA_SPEC_SYSTEM_HINT =
-  'Reply with ONE ```json ... ``` OniyaSpec object matching this exact shape:\n```json\n{"type":"card","title":"Status","desc":"All good","children":[{"type":"banner","variant":"success","text":"0 issues"},{"type":"row","gap":2,"children":[{"type":"button","variant":"primary","text":"Save","toast":"Saved"},{"type":"button","variant":"ghost","text":"Cancel"}]}]}\n```';
+  'Return ONLY one ```json``` OniyaSpec matching this schema (use the user request content, never copy placeholder words):\n```json\n{"type":"card","title":"<Title>","desc":"<Desc>","children":[{"type":"grid","cols":3,"gap":2,"children":[{"type":"stat","label":"<Label>","value":"<Val>"}]},{"type":"row","gap":2,"children":[{"type":"button","variant":"primary","text":"<CTA>"}]}]}\n```';
 
 function normalizeSpec(node) {
   if (!node || typeof node !== "object") return node;
