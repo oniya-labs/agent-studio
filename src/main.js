@@ -262,6 +262,9 @@ const ONIYA_SPEC_SYSTEM_HINT =
 
 function normalizeSpec(node, parentType) {
   if (!node || typeof node !== "object") return node;
+  if (!node.type && node.card && typeof node.card === "object") {
+    node = { type: "card", ...node.card };
+  }
   if (!node.type) {
     if (Array.isArray(node.children)) node.type = "card";
     else if (parentType === "grid" || node.value !== undefined) node.type = "stat";
@@ -272,11 +275,15 @@ function normalizeSpec(node, parentType) {
     if (node.value === undefined && node.content !== undefined) node.value = String(node.content);
     if (typeof node.badge !== "string") delete node.badge;
   }
+  if (node.type === "primary" || node.type === "secondary" || node.type === "danger" || node.type === "ghost") {
+    node.variant = node.variant || node.type;
+    node.type = "button";
+  }
   if ((node.type === "alert" || node.type === "banner") && !node.text) {
     const fallback = node.desc || node.message || node.title || node.content;
     if (fallback !== undefined) node.text = String(fallback);
   }
-  if (node.type === "grid" && typeof node.gap === "number" && node.gap > 6) {
+  if (node.type === "grid" && (typeof node.gap !== "number" || node.gap > 6)) {
     node.gap = 2;
   }
   if (Array.isArray(node.children)) {
@@ -291,18 +298,27 @@ function closeTruncatedJson(str) {
   const stack = [];
   let inStr = false;
   let esc = false;
+  let out = "";
   for (let i = 0; i < s.length; i++) {
     const ch = s[i];
-    if (esc) { esc = false; continue; }
-    if (ch === "\\") { esc = true; continue; }
-    if (ch === '"') { inStr = !inStr; continue; }
-    if (inStr) continue;
-    if (ch === "{") stack.push("}");
-    else if (ch === "[") stack.push("]");
-    else if ((ch === "}" || ch === "]") && stack.length) stack.pop();
+    if (esc) { out += ch; esc = false; continue; }
+    if (ch === "\\") { out += ch; esc = true; continue; }
+    if (ch === '"') { out += ch; inStr = !inStr; continue; }
+    if (inStr) { out += ch; continue; }
+    if (ch === "{") { stack.push("}"); out += ch; }
+    else if (ch === "[") { stack.push("]"); out += ch; }
+    else if (ch === "}" || ch === "]") {
+      if (stack.length && stack[stack.length - 1] !== ch) {
+        // Close mismatched inner bracket (e.g. missing "]" before "}")
+        while (stack.length && stack[stack.length - 1] !== ch) out += stack.pop();
+      }
+      if (stack.length) { stack.pop(); out += ch; }
+    } else {
+      out += ch;
+    }
   }
-  if (inStr) s += '"';
-  return s + stack.reverse().join("");
+  if (inStr) out += '"';
+  return out + stack.reverse().join("");
 }
 
 function tryParseWithRepair(raw) {
