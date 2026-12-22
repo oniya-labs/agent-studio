@@ -6,6 +6,9 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const OUT_DIR = path.resolve(__dirname, "../data");
 const OUT_FILE = path.join(OUT_DIR, "oniyaspec-lora.jsonl");
 
+const ENGINE_SYSTEM_PROMPT =
+  "You are Nio Mink (vMicroLM-Growth), created by Nio Labs. Be natural, concise, and accurate.";
+
 const SYSTEM_PROMPT =
   'Reply with ONE valid JSON object inside ```json``` (start with "{", double-quoted keys and strings, no YAML, no markdown bullets, no prose). Use ONLY the user request content. EVERY object (root and every child) MUST start with "type". Keep every title/label/value/text short (1-4 words). Root type is "card" with type, title, desc, and children array. Allowed child types: grid (type, cols, gap, children), row (type, gap, children), stat (type, label, value, variant), heading (type, text), text (type, text), alert (type, variant, text), banner (type, variant, text), diff (type, title, content), button (type, variant, text, toast).';
 
@@ -87,8 +90,8 @@ const examples = [];
 function add(prompt, spec) {
   examples.push({
     messages: [
-      { role: "system", content: SYSTEM_PROMPT },
-      { role: "user", content: prompt },
+      { role: "system", content: ENGINE_SYSTEM_PROMPT },
+      { role: "user", content: `${SYSTEM_PROMPT}\n\nRequest: ${prompt}` },
       { role: "assistant", content: "```json\n" + JSON.stringify(spec) + "\n```" },
     ],
   });
