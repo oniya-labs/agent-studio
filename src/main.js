@@ -258,7 +258,7 @@ checkTierStatus(currentTier);
 }
 
 const ONIYA_SPEC_SYSTEM_HINT =
-  'Return ONLY one ```json``` OniyaSpec matching this schema (use the user request content, never copy placeholder words):\n```json\n{"type":"card","title":"<Title>","desc":"<Desc>","children":[{"type":"grid","cols":3,"gap":2,"children":[{"type":"stat","label":"<Label>","value":"<Val>"}]},{"type":"row","gap":2,"children":[{"type":"button","variant":"primary","text":"<CTA>"}]}]}\n```';
+  'Reply with ONE ```json``` object for OniyaSpec using ONLY the user request content. Root type is "card" with title, desc, and children array. Allowed child types: grid (cols, gap, children), row (gap, children), stat (label, value, badge, variant), heading (text), text (text), alert (variant, text), banner (variant, text), diff (title, content), button (variant, text, toast).';
 
 function normalizeSpec(node) {
   if (!node || typeof node !== "object") return node;
