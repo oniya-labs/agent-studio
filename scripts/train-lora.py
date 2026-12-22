@@ -66,17 +66,19 @@ def main():
     ds = load_dataset("json", data_files=args.data, split="train")
 
     def tokenize_row(row):
-        text = tokenizer.apply_chat_template(row["messages"], tokenize=False)
-        enc = tokenizer(
-            text,
-            truncation=True,
-            max_length=args.max_len,
-            padding="max_length",
-        )
-        enc["labels"] = [
-            tok if tok != tokenizer.pad_token_id else -100
-            for tok in enc["input_ids"]
-        ]
+        # Completion-only loss: mask system + user prompt tokens to -100 so LoRA learns
+        # strictly to emit the assistant's ```json ... ``` OniyaSpec output.
+        prompt_text = tokenizer.apply_chat_template(row["messages"][:-1], tokenize=False, add_generation_prompt=True)
+        full_text = tokenizer.apply_chat_template(row["messages"], tokenize=False)
+        prompt_ids = tokenizer(prompt_text, truncation=True, max_length=args.max_len, add_special_tokens=False)["input_ids"]
+        enc = tokenizer(full_text, truncation=True, max_length=args.max_len, padding="max_length", add_special_tokens=False)
+        labels = []
+        for idx, tok in enumerate(enc["input_ids"]):
+            if idx < len(prompt_ids) or tok == tokenizer.pad_token_id:
+                labels.append(-100)
+            else:
+                labels.append(tok)
+        enc["labels"] = labels
         return enc
 
     tok_ds = ds.map(tokenize_row, remove_columns=ds.column_names)
