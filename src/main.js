@@ -1,24 +1,5 @@
-// Oniya Agent Studio — Wires @nio-labs/web-sdk (Mink S / Mink 1.5B) + OniyaStream + OniyaSpec
-// Falls back cleanly to Demo Mode when no local model is downloaded yet.
-
-const DEMO_SPEC = {
-  type: "card",
-  title: "Edge Cluster Status",
-  desc: "Rendered via OniyaSpec JSON-to-UI (zero raw innerHTML).",
-  children: [
-    {
-      type: "grid",
-      cols: 2,
-      gap: 2,
-      children: [
-        { type: "stat", label: "Active RAM", value: "624 MB", badge: "Mink S", variant: "success" },
-        { type: "stat", label: "UI CSS", value: "9.9 KB", badge: "gzipped", variant: "accent" },
-      ],
-    },
-    { type: "alert", variant: "success", text: "All local checks passed via Oniya MCP." },
-    { type: "button", variant: "primary", size: "sm", text: "Ping Local Node", toast: "Pong! 100% offline." },
-  ],
-};
+// Oniya Agent Studio — wires @nio-labs/web-sdk (Mink) + OniyaStream + OniyaSpec.
+// All output is generated live by the local model; nothing is pre-canned.
 
 const $ = (id) => document.getElementById(id);
 const chatLog = $("chat-log");
@@ -78,9 +59,37 @@ let loadedTier = null;
 let currentTier = "mink-s";
 let localMemories = [];
 
+const SPEC_TYPES = new Set(["card", "grid", "row", "stat", "heading", "text", "alert", "banner", "diff", "button"]);
+
+// Structural validation against the OniyaSpec component set (counts real issues, no cosmetic "Valid").
+function validateSpec(node, path = "root", issues = []) {
+  if (!node || typeof node !== "object") { issues.push(`${path}: not an object`); return issues; }
+  if (!SPEC_TYPES.has(node.type)) issues.push(`${path}: unknown type "${node.type}"`);
+  if (node.children !== undefined && !Array.isArray(node.children)) issues.push(`${path}: children must be an array`);
+  (Array.isArray(node.children) ? node.children : []).forEach((c, i) => validateSpec(c, `${path}.children[${i}]`, issues));
+  return issues;
+}
+
+const specBadge = document.getElementById("spec-badge");
+function setSpecBadge(state) {
+  if (!specBadge) return;
+  specBadge.hidden = state === "empty";
+  specBadge.textContent = state === "valid" ? "Valid" : typeof state === "string" && state.startsWith("issues:") ? state.slice(7) : "";
+  specBadge.dataset.variant = state === "valid" ? "success" : "danger";
+}
+
+function showEmptySpec() {
+  specJson.textContent = "";
+  specPreview.innerHTML = '<div class="on-empty on-text-sm">Ask Mink to build a UI. The generated OniyaSpec renders here live.</div>';
+  setSpecBadge("empty");
+}
+
 function showSpec(spec) {
   specJson.textContent = JSON.stringify(spec, null, 2);
   window.OniyaSpec?.render(spec, specPreview);
+  const issues = validateSpec(spec);
+  specJson.title = issues.join("\n");
+  setSpecBadge(issues.length ? `issues:${issues.length} issue${issues.length > 1 ? "s" : ""}` : "valid");
 }
 
 function appendUserMsg(text) {
@@ -228,7 +237,6 @@ async function checkTierStatus(tierId) {
 
 async function pullSelectedModel() {
   const tierId = modelSelect.value;
-  if (tierId === "demo") return;
   try {
     pullBtn.disabled = true;
     pullBtn.textContent = "Starting...";
@@ -260,36 +268,6 @@ async function pullSelectedModel() {
     pullBtn.disabled = false;
     pullBtn.textContent = "Download Model";
   }
-}
-
-async function runDemoStream(prompt) {
-  const session = window.OniyaStream.createSession(chatLog, { role: "Demo Assistant" });
-  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  session.handleEvent("thinking", { label: "Routing to Mink S (demo replay)" });
-  await sleep(450);
-  session.handleEvent("step", { id: "1", label: "Checked Oniya manifest", state: "done", meta: "52 core" });
-  session.handleEvent("tool", { name: "oniya.validate_ui", status: "OK", output: { valid: true, issues: [] } });
-  await sleep(300);
-
-  if (/approval|deploy/i.test(prompt)) {
-    session.handleEvent("approval", {
-      id: "deploy-1",
-      title: "Deploy Agent Studio to edge?",
-      detail: "Publishes static bundle (~14 KB UI CSS/JS) with zero API keys.",
-      approveLabel: "Approve Deploy",
-    });
-  } else {
-    showSpec(DEMO_SPEC);
-checkTierStatus(currentTier);
-  }
-
-  const reply = `Generated using Oniya Core v0.5.2 (preset: ${window.Oniya?.getPreset?.() || "nordic"})! Switch the model selector to Mink S or Mink 1.5B to run live local inference inside your browser via @nio-labs/web-sdk.`;
-  for (const word of reply.split(" ")) {
-    session.handleEvent("token", word + " ");
-    chatLog.scrollTop = chatLog.scrollHeight;
-    await sleep(35);
-  }
-  session.handleEvent("done", {});
 }
 
 const ONIYA_SPEC_SYSTEM_HINT =
@@ -509,10 +487,10 @@ async function runMinkStream(prompt) {
     showSpec(parsed);
     window.Oniya?.toast("Live Spec Preview updated from Mink!", { variant: "success" });
   } else if (parsed) {
-    const hint = currentTier === "mink-1.5b"
-      ? "try re-sending or simplifying the prompt."
-      : "try Mink 1.5B for better JSON accuracy.";
-    window.Oniya?.toast(`Model returned an incomplete spec — ${hint}`, { variant: "danger", ms: 5000 });
+    setSpecBadge("issues:Incomplete");
+    window.Oniya?.toast("Model returned an incomplete spec. Try rephrasing the prompt.", { variant: "danger", ms: 5000 });
+  } else {
+    setSpecBadge("issues:No JSON");
   }
 }
 
@@ -611,5 +589,5 @@ try {
   const saved = localStorage.getItem("on-preset");
   if (saved) presetSelect.value = saved;
 } catch {}
-showSpec(DEMO_SPEC);
+showEmptySpec();
 checkTierStatus(currentTier);
