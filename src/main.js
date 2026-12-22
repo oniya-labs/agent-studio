@@ -272,6 +272,10 @@ function normalizeSpec(node, parentType) {
     if (node.value === undefined && node.content !== undefined) node.value = String(node.content);
     if (typeof node.badge !== "string") delete node.badge;
   }
+  if ((node.type === "alert" || node.type === "banner") && !node.text) {
+    const fallback = node.desc || node.message || node.title || node.content;
+    if (fallback !== undefined) node.text = String(fallback);
+  }
   if (node.type === "grid" && typeof node.gap === "number" && node.gap > 6) {
     node.gap = 2;
   }

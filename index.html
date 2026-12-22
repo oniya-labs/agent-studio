@@ -15,7 +15,8 @@
     .studio-header { position: sticky; top: 0; z-index: 40; border-bottom: 1px solid var(--on-border); background: color-mix(in oklch, var(--on-bg) 88%, transparent); backdrop-filter: blur(12px); }
     .studio-inner { max-width: 82rem; margin: 0 auto; padding: 0.65rem 1.25rem; display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; }
     .studio-main { max-width: 82rem; margin: 0 auto; padding: 1.25rem; }
-    .chat-log { min-height: 22rem; max-height: 56dvh; overflow-y: auto; }
+    .chat-log { min-height: 22rem; max-height: 56dvh; overflow-y: auto; overflow-x: hidden; }
+    .chat-log .on-msg-body { overflow-wrap: anywhere; word-break: break-word; }
   </style>
   <script>try{var t=localStorage.getItem("on-theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-on-theme",t);var p=localStorage.getItem("on-preset");if(p==="default")document.documentElement.removeAttribute("data-on-preset");else if(p)document.documentElement.setAttribute("data-on-preset",p)}catch(e){}</script>
 </head>
