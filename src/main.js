@@ -260,16 +260,23 @@ checkTierStatus(currentTier);
 const ONIYA_SPEC_SYSTEM_HINT =
   'Reply with ONE ```json``` object for OniyaSpec using ONLY the user request content. Root type is "card" with title, desc, and children array. Allowed child types: grid (cols, gap, children), row (gap, children), stat (label, value, badge, variant), heading (text), text (text), alert (variant, text), banner (variant, text), diff (title, content), button (variant, text, toast).';
 
-function normalizeSpec(node) {
+function normalizeSpec(node, parentType) {
   if (!node || typeof node !== "object") return node;
-  if (!node.type && (Array.isArray(node.children) || node.title)) {
-    node.type = "card";
+  if (!node.type) {
+    if (Array.isArray(node.children)) node.type = "card";
+    else if (parentType === "grid" || node.value !== undefined) node.type = "stat";
+    else if (node.title) node.type = "card";
   }
-  if (node.type === "stat" && !node.label && node.title) {
-    node.label = node.title;
+  if (node.type === "stat") {
+    if (!node.label && node.title) node.label = node.title;
+    if (node.value === undefined && node.content !== undefined) node.value = String(node.content);
+    if (typeof node.badge !== "string") delete node.badge;
+  }
+  if (node.type === "grid" && typeof node.gap === "number" && node.gap > 6) {
+    node.gap = 2;
   }
   if (Array.isArray(node.children)) {
-    node.children = node.children.map(normalizeSpec);
+    node.children = node.children.map((c) => normalizeSpec(c, node.type));
   }
   return node;
 }
@@ -290,13 +297,13 @@ function tryParseWithRepair(raw) {
 function tryExtractSpec(text) {
   const m =
     text.match(/```json\s*([\s\S]*?)`{2,3}/i) ||
-    text.match(/(\{[\s\S]*"type"[\s\S]*\})/);
+    text.match(/(\{[\s\S]*\})/);
   if (!m) return null;
   try {
     const parsed = tryParseWithRepair(m[1]);
-    return parsed && typeof parsed === "object" && parsed.type
-      ? normalizeSpec(parsed)
-      : null;
+    if (!parsed || typeof parsed !== "object") return null;
+    const normalized = normalizeSpec(parsed);
+    return normalized.type ? normalized : null;
   } catch (err) {
     console.warn("[AgentStudio] Could not parse OniyaSpec JSON:", err, m[1]);
     return null;
