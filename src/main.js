@@ -258,7 +258,7 @@ checkTierStatus(currentTier);
 }
 
 const ONIYA_SPEC_SYSTEM_HINT =
-  'Reply with ONE ```json``` object for OniyaSpec using ONLY the user request content. Root type is "card" with title, desc, and children array. Allowed child types: grid (cols, gap, children), row (gap, children), stat (label, value, badge, variant), heading (text), text (text), alert (variant, text), banner (variant, text), diff (title, content), button (variant, text, toast).';
+  'Reply with ONE compact ```json``` object for OniyaSpec using ONLY the user request content. Keep every title/desc/text very short (max 6 words). Root type is "card" with title, desc, and children array. Allowed child types: grid (cols, gap, children), row (gap, children), stat (label, value, badge, variant), heading (text), text (text), alert (variant, text), banner (variant, text), diff (title, content), button (variant, text, toast).';
 
 function normalizeSpec(node, parentType) {
   if (!node || typeof node !== "object") return node;
@@ -281,23 +281,48 @@ function normalizeSpec(node, parentType) {
   return node;
 }
 
+function closeTruncatedJson(str) {
+  // Trim trailing incomplete token after the last complete value/brace
+  let s = str.replace(/,\s*\{[^}]*$/, "").replace(/,\s*"[^"]*$/, "").replace(/,\s*$/, "");
+  const stack = [];
+  let inStr = false;
+  let esc = false;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (esc) { esc = false; continue; }
+    if (ch === "\\") { esc = true; continue; }
+    if (ch === '"') { inStr = !inStr; continue; }
+    if (inStr) continue;
+    if (ch === "{") stack.push("}");
+    else if (ch === "[") stack.push("]");
+    else if ((ch === "}" || ch === "]") && stack.length) stack.pop();
+  }
+  if (inStr) s += '"';
+  return s + stack.reverse().join("");
+}
+
 function tryParseWithRepair(raw) {
   const cleaned = raw.trim().replace(/^```json\s*/i, "").replace(/`+\s*$/, "").trim();
   try {
     return JSON.parse(cleaned);
   } catch {
-    // Repair common small-LLM mistakes: unquoted keys & trailing commas
+    // Repair common small-LLM mistakes: unquoted keys, trailing commas, and truncated closing brackets
     const repaired = cleaned
       .replace(/([{,]\s*)([a-zA-Z_][a-zA-Z0-9_]*)\s*:/g, '$1"$2":')
       .replace(/,\s*([}\]])/g, "$1");
-    return JSON.parse(repaired);
+    try {
+      return JSON.parse(repaired);
+    } catch {
+      return JSON.parse(closeTruncatedJson(repaired));
+    }
   }
 }
 
 function tryExtractSpec(text) {
   const m =
     text.match(/```json\s*([\s\S]*?)`{2,3}/i) ||
-    text.match(/(\{[\s\S]*\})/);
+    text.match(/```json\s*([\s\S]*)$/i) ||
+    text.match(/(\{[\s\S]*)/);
   if (!m) return null;
   try {
     const parsed = tryParseWithRepair(m[1]);
@@ -343,7 +368,7 @@ async function runMinkStream(prompt) {
     ? `${ONIYA_SPEC_SYSTEM_HINT}\n\nRequest: ${prompt}`
     : prompt;
   let fullText = "";
-  const summary = await eng.generateStream(fullPrompt, { maxTokens: 320, temperature: 0.2 }, (tok) => {
+  const summary = await eng.generateStream(fullPrompt, { maxTokens: 512, temperature: 0.2 }, (tok) => {
     if (ttftMs === null) ttftMs = Math.round(performance.now() - t0);
     fullText += tok;
     session.handleEvent("token", tok);
