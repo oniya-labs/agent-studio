@@ -263,9 +263,14 @@ async function runMinkStream(prompt) {
     const loaded = await eng.load(currentTier);
     loadedTier = currentTier;
     const activeBackend = loaded?.backend || "unknown";
+    const caps = await eng.capabilities();
+    const threads = loaded?.threads || (caps?.crossOriginIsolated && caps?.sharedArrayBuffer ? "multi" : "1");
+    const extra = activeBackend === "wasm-simd"
+      ? `${threads}t · ${caps?.webGpuReason || "cpu"}`
+      : "GPU";
     modelStatus.textContent = `${currentTier} loaded`;
     modelStatus.dataset.variant = "success";
-    backendBadge.textContent = `Backend: ${activeBackend}`;
+    backendBadge.textContent = `Backend: ${activeBackend} (${extra})`;
   }
   const session = window.OniyaStream.createSession(chatLog, { role: currentTier });
   session.handleEvent("thinking", { label: `Running ${currentTier} locally` });
@@ -273,11 +278,14 @@ async function runMinkStream(prompt) {
     ? `${ONIYA_SPEC_SYSTEM_HINT}\n\nUser request: ${prompt}`
     : prompt;
   let fullText = "";
-  await eng.generateStream(fullPrompt, { maxTokens: 256, temperature: 0.2 }, (tok) => {
+  const summary = await eng.generateStream(fullPrompt, { maxTokens: 256, temperature: 0.2 }, (tok) => {
     fullText += tok;
     session.handleEvent("token", tok);
     chatLog.scrollTop = chatLog.scrollHeight;
   });
+  if (summary?.tokensPerSec) {
+    backendBadge.textContent = `${backendBadge.textContent.split(" · ")[0]} · ${summary.tokensPerSec.toFixed(1)} tok/s`;
+  }
   session.handleEvent("done", {});
   const parsed = tryExtractSpec(fullText);
   if (parsed) {
