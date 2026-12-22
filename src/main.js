@@ -122,6 +122,21 @@ async function ensureEngine(forcePref) {
       : `WASM (${caps?.webGpuReason || "no WebGPU"})`;
   backendBadge.textContent = `Backend: ${label}`;
   backendBadge.title = caps?.webGpuReason || "";
+  const gpuBanner = $("gpu-banner");
+  const gpuBannerText = $("gpu-banner-text");
+  if (gpuBanner && gpuBannerText) {
+    if (pref === "gpu" && !usingGpu) {
+      const hint = caps?.webGpuReason === "no-adapter"
+        ? "Enable graphics acceleration in chrome://settings/system (or check chrome://gpu) and relaunch."
+        : caps?.webGpuReason === "insecure-context"
+          ? "Open this page on http://localhost:5173, http://127.0.0.1:5173, or HTTPS."
+          : "Enable WebGPU in chrome://flags/#enable-unsafe-webgpu or update your browser.";
+      gpuBannerText.innerHTML = `<strong>WebGPU unavailable (${caps?.webGpuReason || "unknown"}):</strong> falling back to CPU WASM SIMD (slower). ${hint}`;
+      gpuBanner.hidden = false;
+    } else {
+      gpuBanner.hidden = true;
+    }
+  }
   if (pref === "gpu" && !usingGpu) {
     console.warn("[AgentStudio] WebGPU unavailable, falling back to wasm-simd:", caps?.webGpuReason);
   }
@@ -264,9 +279,9 @@ async function runMinkStream(prompt) {
     loadedTier = currentTier;
     const activeBackend = loaded?.backend || "unknown";
     const caps = await eng.capabilities();
-    const threads = loaded?.threads || (caps?.crossOriginIsolated && caps?.sharedArrayBuffer ? "multi" : "1");
+    const threads = loaded?.threads ? `${loaded.threads}t` : (caps?.crossOriginIsolated && caps?.sharedArrayBuffer ? "multi-thread" : "1t");
     const extra = activeBackend === "wasm-simd"
-      ? `${threads}t · ${caps?.webGpuReason || "cpu"}`
+      ? `${threads} · ${caps?.webGpuReason || "cpu"}`
       : "GPU";
     modelStatus.textContent = `${currentTier} loaded`;
     modelStatus.dataset.variant = "success";

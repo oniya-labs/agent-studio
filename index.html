@@ -67,6 +67,14 @@
       <progress id="download-bar" class="on-progress" value="0" max="100" aria-label="Model download progress">0%</progress>
     </div>
 
+    <!-- WebGPU fallback banner -->
+    <div id="gpu-banner" class="on-banner" data-variant="warning" role="status" hidden>
+      <div class="on-between on-wrap on-gap-2" style="width:100%">
+        <span id="gpu-banner-text" class="on-text-sm"><strong>WebGPU unavailable:</strong> running on CPU WASM SIMD (slower).</span>
+        <button class="on-btn" data-size="sm" type="button" onclick="this.closest('#gpu-banner').hidden = true">Dismiss</button>
+      </div>
+    </div>
+
     <div class="on-grid on-grid-1 on-lg-grid-3 on-gap-4">
       <!-- Left: Streaming Agent Chat -->
       <section class="on-card on-col-span-2 on-stack on-gap-4">
