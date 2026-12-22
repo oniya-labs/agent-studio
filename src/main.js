@@ -257,13 +257,8 @@ checkTierStatus(currentTier);
   session.handleEvent("done", {});
 }
 
-const ONIYA_SPEC_SYSTEM_HINT = `Respond ONLY with one compact \`\`\`json ... \`\`\` block using OniyaSpec.
-Rules:
-- Root is usually {"type":"card","title":"...","desc":"...","children":[...]}.
-- Allowed types: card, stack, row, grid, heading, subheading, text, caption, badge, button, alert, banner, stat, progress, diff, timeline, table, input, select, divider.
-- Variants: button ("primary"|"ghost"|"danger"), badge ("accent"|"success"|"danger"), alert ("success"|"danger" or omit), banner ("info"|"success"|"warning"|"danger").
-- Put paired actions (e.g. Approve + Reject) inside {"type":"row","gap":2,"children":[{"type":"button","variant":"primary","text":"Approve","toast":"Approved"},{"type":"button","variant":"danger","text":"Reject","toast":"Rejected"}]}.
-- Omit empty/null properties. Only put "toast" on buttons. Keep JSON clean and compact.`;
+const ONIYA_SPEC_SYSTEM_HINT =
+  'Reply with ONE compact ```json ... ``` OniyaSpec object (no null fields, toast only on buttons). Types: card,row,grid,heading,text,badge,button(primary|ghost|danger),alert(success|danger),banner(info|success|warning|danger),stat(label,value,badge,variant),progress,diff,table. Put Approve+Reject inside a row.';
 
 function normalizeSpec(node) {
   if (!node || typeof node !== "object") return node;
@@ -323,18 +318,23 @@ async function runMinkStream(prompt) {
   }
   const session = window.OniyaStream.createSession(chatLog, { role: currentTier });
   session.handleEvent("thinking", { label: `Running ${currentTier} locally` });
+  const t0 = performance.now();
+  let ttftMs = null;
   const fullPrompt = /ui|card|spec|dashboard|page|button|form|status/i.test(prompt)
-    ? `${ONIYA_SPEC_SYSTEM_HINT}\n\nUser request: ${prompt}`
+    ? `${ONIYA_SPEC_SYSTEM_HINT}\n\nRequest: ${prompt}`
     : prompt;
   let fullText = "";
-  const summary = await eng.generateStream(fullPrompt, { maxTokens: 256, temperature: 0.2 }, (tok) => {
+  const summary = await eng.generateStream(fullPrompt, { maxTokens: 192, temperature: 0.2 }, (tok) => {
+    if (ttftMs === null) ttftMs = Math.round(performance.now() - t0);
     fullText += tok;
     session.handleEvent("token", tok);
     chatLog.scrollTop = chatLog.scrollHeight;
   });
-  if (summary?.tokensPerSec) {
-    backendBadge.textContent = `${backendBadge.textContent.split(" · ")[0]} · ${summary.tokensPerSec.toFixed(1)} tok/s`;
-  }
+  const baseBadge = backendBadge.textContent.split(" · ")[0];
+  const parts = [baseBadge];
+  if (ttftMs !== null) parts.push(`TTFT ${(ttftMs / 1000).toFixed(1)}s`);
+  if (summary?.tokensPerSec) parts.push(`${summary.tokensPerSec.toFixed(1)} tok/s`);
+  backendBadge.textContent = parts.join(" · ");
   session.handleEvent("done", {});
   const parsed = tryExtractSpec(fullText);
   if (parsed) {
