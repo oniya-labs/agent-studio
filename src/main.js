@@ -258,7 +258,7 @@ checkTierStatus(currentTier);
 }
 
 const ONIYA_SPEC_SYSTEM_HINT =
-  'Reply with ONE compact ```json``` object for OniyaSpec using ONLY the user request content. No prose or marketing copy. EVERY object (root and every child) MUST start with "type". Keep every title/label/value/text short (1-4 words). Root type is "card" with type, title, desc, and children array. Allowed child types: grid (type, cols, gap, children), row (type, gap, children), stat (type, label, value, variant), heading (type, text), text (type, text), alert (type, variant, text), banner (type, variant, text), diff (type, title, content), button (type, variant, text, toast).';
+  'Reply with ONE valid JSON object inside ```json``` (start with "{", double-quoted keys and strings, no YAML, no markdown bullets, no prose). Use ONLY the user request content. EVERY object (root and every child) MUST start with "type". Keep every title/label/value/text short (1-4 words). Root type is "card" with type, title, desc, and children array. Allowed child types: grid (type, cols, gap, children), row (type, gap, children), stat (type, label, value, variant), heading (type, text), text (type, text), alert (type, variant, text), banner (type, variant, text), diff (type, title, content), button (type, variant, text, toast).';
 
 function normalizeSpec(node, parentType) {
   if (!node || typeof node !== "object") return node;
@@ -391,7 +391,7 @@ async function runMinkStream(prompt) {
   let fullText = "";
   const summary = await eng.generateStream(
     fullPrompt,
-    { maxTokens: 512, temperature: isSpecPrompt ? 0.0 : 0.2 },
+    { maxTokens: 512, temperature: isSpecPrompt ? 0.1 : 0.2 },
     (tok) => {
     if (ttftMs === null) ttftMs = Math.round(performance.now() - t0);
     fullText += tok;
