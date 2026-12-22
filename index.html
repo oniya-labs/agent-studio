@@ -17,7 +17,7 @@
     .studio-main { max-width: 82rem; margin: 0 auto; padding: 1.25rem; }
     .chat-log { min-height: 22rem; max-height: 56dvh; overflow-y: auto; }
   </style>
-  <script>try{var t=localStorage.getItem("on-theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-on-theme",t);var p=localStorage.getItem("on-preset");if(p&&p!=="default")document.documentElement.setAttribute("data-on-preset",p)}catch(e){}</script>
+  <script>try{var t=localStorage.getItem("on-theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-on-theme",t);var p=localStorage.getItem("on-preset");if(p==="default")document.documentElement.removeAttribute("data-on-preset");else if(p)document.documentElement.setAttribute("data-on-preset",p)}catch(e){}</script>
 </head>
 <body>
   <header class="studio-header">

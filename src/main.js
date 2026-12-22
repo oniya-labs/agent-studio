@@ -86,8 +86,18 @@ async function ensureEngine(forcePref) {
   const wasmBase = isLocal
     ? "/wasm"
     : "https://cdn.jsdelivr.net/npm/@wllama/wllama@2.3.5/esm";
+  const catalog = isLocal && Array.isArray(sdk.DEFAULT_WEB_CATALOG)
+    ? sdk.DEFAULT_WEB_CATALOG.map((entry) => ({
+        ...entry,
+        artifacts: (entry.artifacts || []).map((a) => ({
+          ...a,
+          url: `/local-models/${a.filename}`,
+        })),
+      }))
+    : undefined;
   const webGpuRunner = sdk.NioWebGpuRunner ? new sdk.NioWebGpuRunner() : undefined;
   engine = new sdk.NioWebEngine({
+    catalog,
     webGpuRunner,
     wasmOptions: {
       wllamaFactory: async (paths) => {
@@ -299,7 +309,21 @@ backendSelect.addEventListener("change", async () => {
 });
 pullBtn.addEventListener("click", pullSelectedModel);
 resetModelBtn.addEventListener("click", () => clearModelCache(modelSelect.value));
-presetSelect.addEventListener("change", () => window.Oniya?.setPreset(presetSelect.value));
+presetSelect.addEventListener("change", () => {
+  const val = presetSelect.value;
+  if (window.Oniya?.setPreset) {
+    window.Oniya.setPreset(val);
+  } else {
+    if (!val || val === "default") {
+      document.documentElement.removeAttribute("data-on-preset");
+    } else {
+      document.documentElement.setAttribute("data-on-preset", val);
+    }
+  }
+  try {
+    localStorage.setItem("on-preset", val);
+  } catch {}
+});
 $("clear-btn").addEventListener("click", () => { chatLog.innerHTML = ""; });
 $("copy-spec-btn").addEventListener("click", () => {
   navigator.clipboard?.writeText(specJson.textContent);
