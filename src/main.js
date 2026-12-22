@@ -337,9 +337,11 @@ async function runMinkStream(prompt) {
   backendBadge.textContent = parts.join(" · ");
   session.handleEvent("done", {});
   const parsed = tryExtractSpec(fullText);
-  if (parsed) {
+  if (parsed && (parsed.title || parsed.desc || parsed.text || (Array.isArray(parsed.children) && parsed.children.length > 0))) {
     showSpec(parsed);
     window.Oniya?.toast("Live Spec Preview updated from Mink!", { variant: "success" });
+  } else if (parsed) {
+    window.Oniya?.toast("Model returned an incomplete spec — try Mink 1.5B for better JSON accuracy.", { variant: "danger", ms: 5000 });
   }
 }
 
