@@ -22,9 +22,43 @@ const DEMO_SPEC = {
 
 const $ = (id) => document.getElementById(id);
 const chatLog = $("chat-log");
+const LORA_ADAPTERS = [
+  {
+    id: "oniyaspec",
+    label: "OniyaSpec LoRA",
+    file: "oniyaspec-lora.tar.gz",
+    storageKey: "oniyaspec-lora-v2.tar.gz",
+    version: "2",
+    tiers: ["mink-s", "mink-1.5b"],
+    defaultSelected: true,
+  },
+  // Add more standalone adapters here, e.g.:
+  // { id: "mobile", label: "Mobile UI LoRA", file: "mobile-ui-lora.tar.gz", storageKey: "mobile-ui-lora-v1.tar.gz", version: "1", tiers: ["mink-s", "mink-1.5b"] },
+];
+
 const modelSelect = $("model-select");
 const loraSelect = $("lora-select");
 const backendSelect = $("backend-select");
+
+function syncLoraOptions(tierId) {
+  if (!loraSelect) return;
+  const prev = loraSelect.value;
+  const compatible = LORA_ADAPTERS.filter((a) => !a.tiers || a.tiers.includes(tierId));
+  loraSelect.innerHTML = `<option value="none">No LoRA</option>`;
+  for (const adapter of compatible) {
+    const opt = document.createElement("option");
+    opt.value = adapter.id;
+    opt.textContent = adapter.label;
+    loraSelect.appendChild(opt);
+  }
+  if (compatible.some((a) => a.id === prev)) {
+    loraSelect.value = prev;
+  } else {
+    const def = compatible.find((a) => a.defaultSelected);
+    loraSelect.value = def ? def.id : "none";
+  }
+  loraSelect.hidden = compatible.length === 0;
+}
 const presetSelect = $("preset-select");
 const modelStatus = $("model-status");
 const backendBadge = $("backend-badge");
@@ -399,24 +433,25 @@ async function runMinkStream(prompt) {
   await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
 
   const eng = await ensureEngine();
-  const wantLora = loraSelect?.value === "oniyaspec" && (currentTier === "mink-1.5b" || currentTier === "mink-s");
-  const loadKey = `${currentTier}:${wantLora ? "oniyaspec" : "base"}`;
+  const selectedAdapter = LORA_ADAPTERS.find(
+    (a) => a.id === loraSelect?.value && (!a.tiers || a.tiers.includes(currentTier))
+  );
+  const loadKey = `${currentTier}:${selectedAdapter ? selectedAdapter.id : "base"}`;
   if (loadedTier !== loadKey) {
-    modelStatus.textContent = `Loading ${currentTier}${wantLora ? " + LoRA" : ""}...`;
+    modelStatus.textContent = `Loading ${currentTier}${selectedAdapter ? ` + ${selectedAdapter.label}` : ""}...`;
     let loraArg;
-    if (wantLora && eng.storage) {
-      const loraFile = "oniyaspec-lora.tar.gz";
-      const loraKey = "oniyaspec-lora-v2.tar.gz";
+    if (selectedAdapter && eng.storage) {
       try {
-        if (!(await eng.storage.has(loraKey))) {
-          const resp = await fetch(`${import.meta.env.BASE_URL}lora/${loraFile}?v=2`);
+        if (!(await eng.storage.has(selectedAdapter.storageKey))) {
+          const url = `${import.meta.env.BASE_URL}lora/${selectedAdapter.file}?v=${selectedAdapter.version || "1"}`;
+          const resp = await fetch(url);
           if (resp.ok) {
-            await eng.storage.put(loraKey, new Uint8Array(await resp.arrayBuffer()));
+            await eng.storage.put(selectedAdapter.storageKey, new Uint8Array(await resp.arrayBuffer()));
           }
         }
-        if (await eng.storage.has(loraKey)) loraArg = loraKey;
+        if (await eng.storage.has(selectedAdapter.storageKey)) loraArg = selectedAdapter.storageKey;
       } catch (err) {
-        console.warn("[AgentStudio] Could not load OniyaSpec LoRA:", err);
+        console.warn(`[AgentStudio] Could not load LoRA '${selectedAdapter.id}':`, err);
       }
     }
     const loaded = await eng.load(currentTier, loraArg);
@@ -427,7 +462,7 @@ async function runMinkStream(prompt) {
     const extra = activeBackend === "wasm-simd"
       ? `${threads} · ${caps?.webGpuReason || "cpu"}`
       : "GPU";
-    const loraTag = loaded?.lora || loaded?.loraName ? " + LoRA" : "";
+    const loraTag = loaded?.lora || loaded?.loraName ? ` + ${selectedAdapter?.label || "LoRA"}` : "";
     if (loraArg && !loraTag && loaded?.loraFallbackReason) {
       console.warn("[AgentStudio] LoRA fallback:", loaded.loraFallbackReason);
     }
@@ -498,11 +533,16 @@ async function handlePrompt(prompt) {
 }
 
 // Wire UI events
-modelSelect.addEventListener("change", () => checkTierStatus(modelSelect.value));
+syncLoraOptions(modelSelect.value);
+modelSelect.addEventListener("change", () => {
+  syncLoraOptions(modelSelect.value);
+  checkTierStatus(modelSelect.value);
+});
 loraSelect?.addEventListener("change", () => {
   loadedTier = null;
+  const sel = LORA_ADAPTERS.find((a) => a.id === loraSelect.value);
   if (modelStatus.textContent.includes("loaded")) {
-    modelStatus.textContent = `${modelSelect.value} (${loraSelect.value === "oniyaspec" ? "LoRA pending" : "base pending"})`;
+    modelStatus.textContent = `${modelSelect.value} (${sel ? `${sel.label} pending` : "base pending"})`;
   }
 });
 backendSelect.addEventListener("change", async () => {
