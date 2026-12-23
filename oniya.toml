@@ -1,5 +1,6 @@
 [project]
 name = "agent-studio"
+oniya = "0.7.1"
 
 [ui]
 css = "oniya/oniya.css"
