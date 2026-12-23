@@ -4,6 +4,8 @@
 
 **Live Demo:** [https://oniya-labs.github.io/agent-studio/](https://oniya-labs.github.io/agent-studio/) *(zero-install Demo Mode works immediately in any modern browser)*
 
+![Oniya Agent Studio Preview](./docs/preview.png)
+
 ## Tech Stack
 
 | Layer | Technology |
